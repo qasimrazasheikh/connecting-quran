@@ -216,6 +216,10 @@ const sahih = (await getJ('/api/v1/translation/en.sahih/1')).body;
 ok(sahih?.ayahs.length === 7 && !sahih.ayahs.some(t => t.includes('<')), 'translation: Al-Fatihah, footnote tags removed');
 ok((await getJ('/api/v1/translation/ur.maududi/112')).body?.ayahs.length === 4, 'translation: AlQuran Cloud edition');
 ok((await getJ('/api/v1/translation/xx.fake/1')).status === 404 && (await getJ('/api/v1/translation/en.sahih/115')).status === 404, 'translation: unknown id or surah is 404');
+const taf = (await getJ('/api/v1/tafsir/en-tafsir-maarif-ul-quran/112')).body;
+ok(taf?.ayahs.length === 4 && taf.ayahs[0] === 'Surah note 112:1' && taf.ayahs[1] === '', 'tafseer download: a whole surah, one note per ayah');
+ok((await getJ('/api/v1/tafsir/qe-urdu-junagarhi/112')).body?.ayahs[0].startsWith('ترجمہ'), 'tafseer download: Ahsan-ul-Bayan from QuranEnc');
+ok((await getJ('/api/v1/tafsir/eql-maarifulquran/1')).status === 404 && (await getJ('/api/v1/tafsir/en-tafsir-maarif-ul-quran/115')).status === 404, 'tafseer download: link sources and bad surahs are 404');
 ok((await getJ('/.well-known/assetlinks.json')).body?.[0]?.target.package_name === 'com.connectingquran.app', 'android app-links file');
 await go('/privacy'); ok(await p.locator('h1', {hasText: 'Privacy'}).count() === 1, 'privacy page');
 

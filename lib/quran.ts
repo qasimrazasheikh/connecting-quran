@@ -273,17 +273,43 @@ async function ownTafsirEditions(): Promise<TafsirEdition[]> {
   }catch{ list = FALLBACK_TAFSIR.filter(e => e.slug !== QE_SLUG); }
   return [QE_EDITION, ...list.filter(e => e.slug !== QE_SLUG).map(nativeName)];
 }
+/** Ahsan-ul-Bayan (QuranEnc): Junagarhi's translation, then Salahuddin Yusuf's notes ('' when it has neither). */
+function qeNote(translation?: string, footnotes?: string){
+  const tr = (translation || '').trim(), notes = (footnotes || '').trim();
+  if (!tr && !notes) return '';
+  return `ترجمہ: ${tr}` + (notes ? `\n\nتفسیری حواشی:\n${notes}` : '\n\n(اس آیت پر کوئی حاشیہ نہیں)');
+}
 /** Tafseer text for one ayah ('' when the work has no note for it). */
 export async function getTafsirText(slug: string, s: number, a: number): Promise<string> {
   if (slug === QE_SLUG){
     const d = await getJSON<{result?: {translation?: string; footnotes?: string}}>(`${API.quranEnc}/translation/aya/urdu_junagarhi/${s}/${a}`);
-    const tr = (d.result?.translation || '').trim(), notes = (d.result?.footnotes || '').trim();
-    if (!tr && !notes) return '';
-    return `ترجمہ: ${tr}` + (notes ? `\n\nتفسیری حواشی:\n${notes}` : '\n\n(اس آیت پر کوئی حاشیہ نہیں)');
+    return qeNote(d.result?.translation, d.result?.footnotes);
   }
   if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error('bad slug');
   try{ const t = (await tafsirJSON<{text?: string}>(`/${slug}/${s}/${a}.json`)).text || ''; return slug === SAADI_UR ? fixSaadi(t) : t; }
   catch(e){ if (e instanceof HttpError && e.status === 404) return ''; throw e; }
+}
+
+/**
+ * A whole surah of one tafseer, one note per ayah ('' where there is none), for the app's surah downloads: the
+ * tafseer source and QuranEnc both publish a file per surah, so this is one request instead of one per ayah.
+ * eQuranLibrary and QuranoHadith works are read one ayah page at a time and are not offered for download.
+ */
+export async function getTafsirSurah(slug: string, s: number, count: number): Promise<string[]> {
+  const out: string[] = Array(count).fill('');
+  if (slug === QE_SLUG){
+    const d = await getJSON<{result?: {aya: string; translation?: string; footnotes?: string}[]}>(`${API.quranEnc}/translation/sura/urdu_junagarhi/${s}`);
+    for (const r of d.result ?? []){
+      if (+r.aya >= 1 && +r.aya <= count) out[+r.aya - 1] = qeNote(r.translation, r.footnotes);
+    }
+    return out;
+  }
+  if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error('bad slug');
+  // the source's surah files are either {ayahs: [...]} or the list itself
+  type Note = {ayah: number; text?: string};
+  const d = await tafsirJSON<{ayahs?: Note[]} | Note[]>(`/${slug}/${s}.json`);
+  for (const x of (Array.isArray(d) ? d : d.ayahs) ?? []) if (x.ayah >= 1 && x.ayah <= count && x.text) out[x.ayah - 1] = slug === SAADI_UR ? fixSaadi(x.text) : x.text;
+  return out;
 }
 
 const SAADI_UR = 'ur-tafsir-as-saadi-urdu';

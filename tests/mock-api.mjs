@@ -77,6 +77,8 @@ http.createServer((req, res) => {
     {slug: 'en-tafsir-maarif-ul-quran', name: 'Maarif', language_name: 'english', author_name: 'Shafi'},
     {slug: 'ar-tafsir-muyassar', name: 'Muyassar', language_name: 'arabic', author_name: 'KFC'},
     {slug: 'ur-tafsir-bayan-ul-quran', name: 'Broken dup', language_name: 'urdu'}]);
+  // a whole surah of one tafseer (the app's surah downloads): notes for ayahs 1 and 3, none for 2
+  if ((m = p.match(/^\/tafsir\/([a-z0-9-]+)\/(\d+)\.json$/))) { const notes = [1, 3].map(a => ({ayah: a, surah: +m[2], text: `Surah note ${m[2]}:${a}`})); return json(res, m[1].startsWith("en-") ? notes : {ayahs: notes}); } // both layouts the source uses
   if ((m = p.match(/^\/tafsir\/([a-z0-9-]+)\/(\d+)\/(\d+)\.json$/))) {
     if (m[2] === '2' && m[3] === '4') { res.writeHead(404); return res.end('nf'); }
     if (m[1].startsWith('ur-')) return json(res, {text: 'آیت 1 يَسْـَٔلُوْنَكَ عَنِ الْاَنْفَالِ ط قُلِ الْاَنْفَالُ لِلّٰهِ یہاں مال غنیمت کے لیے لفظ انفال استعمال کیا گیا ہے۔'});
@@ -87,6 +89,7 @@ http.createServer((req, res) => {
   if (p.startsWith('/ipb/')) return json(res, {chapter: [{chapter: 1, verse: 1, text: 'IP 1:1'}]});
   if (p === '/morph.txt') { res.writeHead(200, {'content-type': 'text/plain'});
     return res.end('2:1:1:1\tكتاب\tN\tROOT:كتب|LEM:كِتَاب|M|NOM\n2:1:2:1\tوَ\tP\tCONJ|PREF|LEM:و\n2:1:2:2\tرحمة\tV\tPERF|(IV)|ROOT:رحم|LEM:رَحِمَ|3MP\n2:1:2:3\tهُم\tN\tSUFF|PRON:3MP\n2:1:3:1\tصبر\tN\tROOT:صبر|LEM:صَبْر|M|GEN\n1:2:1:1\tٱلْ\tP\tDET|PREF|LEM:ال\n1:2:1:2\tحَمْدُ\tN\tROOT:حمد|LEM:حَمْد|M|NOM\n1:2:2:1\tلِ\tP\tP|PREF|LEM:ل\n1:2:2:2\tلَّهِ\tN\tPN|ROOT:أله|LEM:{ll~ah|GEN\n1:2:3:1\tرَبِّ\tN\tROOT:ربب|LEM:رَبّ|M|GEN\n'); }
+  if ((m = p.match(/^\/qe\/translation\/sura\/urdu_junagarhi\/(\d+)$/))) return json(res, {result: [{aya: '1', translation: `placeholder translation ${m[1]}:1`, footnotes: 'note'}]});
   if ((m = p.match(/^\/qe\/translation\/aya\/urdu_junagarhi\/(\d+)\/(\d+)$/))) return json(res, {result: {translation: `placeholder translation ${m[1]}:${m[2]}`, footnotes: m[2] === '2' ? '' : 'placeholder note line 1\nplaceholder note line 2'}});
   // ---- QuranoHadith ayah page (/qoh): two works with notes, one empty, and Ibn Abbas (which the app hides)
   if ((m = p.match(/^\/qoh\/alquran-tafseer\/(\d+)\/(\d+)$/))) { res.writeHead(200, {'content-type': 'text/html'});
