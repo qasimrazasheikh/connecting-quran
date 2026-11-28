@@ -3,12 +3,15 @@ import {useFonts} from 'expo-font';
 import {Stack} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import {StatusBar} from 'expo-status-bar';
+import {useLastNotificationResponse} from 'expo-notifications';
 import {useEffect} from 'react';
-import {View} from 'react-native';
+import {Platform, View} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import TabBar from '@/components/TabBar';
+import {openAyah} from '@/lib/nav';
 import {PlayerProvider} from '@/lib/player';
+import {ayahOf, scheduleReminders} from '@/lib/reminder';
 import {AppProvider, useApp} from '@/lib/store';
 
 SplashScreen.preventAutoHideAsync();
@@ -38,8 +41,22 @@ function Root(){
         </Stack>
       </View>
       <TabBar />
+      {Platform.OS !== 'web' && <Reminders />}
     </View>
   );
+}
+
+/**
+ * Keeps the daily ayah reminders scheduled (topped up on every launch and whenever the setting changes) and opens the
+ * ayah of a tapped reminder.
+ */
+function Reminders(){
+  const {settings: st, ready} = useApp();
+  const tr = st.trans.join(',');
+  useEffect(() => { if (ready) scheduleReminders(st.reminder, st.remindAt, tr.split(',')).catch(() => {}); }, [ready, st.reminder, st.remindAt, tr]);
+  const tapped = useLastNotificationResponse(), at = ayahOf(tapped ?? null), id = tapped?.notification.request.identifier;
+  useEffect(() => { if (ready && at) openAyah(at.s, at.a); }, [ready, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 export default function Layout(){

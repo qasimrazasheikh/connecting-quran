@@ -8,6 +8,7 @@ import {isRunningInExpoGo} from 'expo';
 import {Alert} from 'react-native';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {ayahAudio, loadTimings, reciterOf, type Timings} from './api';
+import {localAudio} from './downloads';
 import {ayahNumber, surahInfo} from './data';
 import {useApp} from './store';
 
@@ -45,12 +46,13 @@ export function PlayerProvider({children}: {children: ReactNode}){
     left.current = repeat;
     setCur({s, a});
     const r = reciterOf(settings.reciter), id = ++req.current;
-    let uri = ayahAudio(r, s, a, ayahNumber(s, a)), start = 0;
+    // a downloaded recitation plays from the phone
+    let uri = localAudio(r.id, s, a) ?? ayahAudio(r, s, a, ayahNumber(s, a)), start = 0;
     if (r.timings){
       try{ timed.current = await loadTimings(r.timings); }
       catch{ if (id === req.current) setCur(null); Alert.alert('Could not load this reciter', 'Check the connection, or choose another reciter in Settings.'); return; }
       if (id !== req.current) return; // another ayah was asked for meanwhile
-      uri = timed.current.u[s - 1]; start = spanOf(timed.current, s, a).start; setSpan(spanOf(timed.current, s, a));
+      uri = localAudio(r.id, s) ?? timed.current.u[s - 1]; start = spanOf(timed.current, s, a).start; setSpan(spanOf(timed.current, s, a));
     } else { timed.current = null; setSpan(null); }
     if (loaded.current !== uri){ player.replace({uri}); loaded.current = uri; }
     if (r.timings || player.currentTime > 0) await player.seekTo(start).catch(() => {});

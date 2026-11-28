@@ -7,9 +7,11 @@ import {router, useLocalSearchParams} from 'expo-router';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, Text, View, type ListViewToken} from 'react-native';
 import {arFont, AyahCard} from '@/components/AyahCard';
+import DownloadSheet from '@/components/DownloadSheet';
 import GoToAyah from '@/components/GoToAyah';
 import {Icon, IconBtn, T, TopBar} from '@/components/ui';
 import {FATIHAH, surahInfo, useSurah, uthBody, type Ayah} from '@/lib/data';
+import {useDownloads} from '@/lib/downloads';
 import {usePlayer} from '@/lib/player';
 import {useApp} from '@/lib/store';
 import {F} from '@/lib/theme';
@@ -28,7 +30,8 @@ function Reader({s, start}: {s: number; start: number}){
   const info = surahInfo(s);
   const playingHere = p.cur?.s === s ? p.cur.a : 0;
 
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(false), [dlOpen, setDlOpen] = useState(false);
+  const dl = useDownloads(), saved = !!dl.list[s], busy = dl.job?.s === s;
   // The first ayah in the list; earlier ones are added once the reader drags (a list opened mid-surah is "at its start")
   const [base, setBase] = useState(Math.max(0, start - 1));
   const [dragged, setDragged] = useState(false);
@@ -66,6 +69,11 @@ function Reader({s, start}: {s: number; start: number}){
   return (
     <View style={{flex: 1, backgroundColor: t.bg}}>
       <TopBar title={info.en} onTitle={() => setPicking(true)} sub={`Juz ${ayahs[0]?.j} · Page ${ayahs[0]?.p} · ${info.rev}`} right={<>
+        <Pressable accessibilityLabel={saved ? 'Downloaded: manage download' : 'Download for offline use'} onPress={() => setDlOpen(true)}
+          style={{width: 44, height: 44, alignItems: 'center', justifyContent: 'center'}}>
+          {busy ? <T size={11} w="b" c={t.brand}>{Math.round(dl.job!.done / Math.max(1, dl.job!.total) * 100)}%</T>
+            : <Icon name={saved ? 'check' : 'download'} size={saved ? 20 : 21} color={saved ? t.brand : t.text} stroke={saved ? 2.4 : 1.8} />}
+        </Pressable>
         <IconBtn name="headphones" label="Open player" onPress={() => { if (!p.cur) p.play(s, 1); router.push('/player'); }} />
         <Pressable accessibilityLabel="Text and translation settings" onPress={() => router.push('/settings')} style={{width: 44, height: 44, alignItems: 'center', justifyContent: 'center'}}>
           <T size={16} w="sb">Aa</T>
@@ -81,6 +89,7 @@ function Reader({s, start}: {s: number; start: number}){
         onViewableItemsChanged={onViewable} viewabilityConfig={{itemVisiblePercentThreshold: 40}}
         onScrollToIndexFailed={e => { list.current?.scrollToOffset({offset: e.averageItemLength * e.index, animated: false}); setTimeout(() => goTo(base + e.index + 1, false), 120); }}
         contentContainerStyle={{paddingBottom: 24}} />
+      <DownloadSheet s={s} visible={dlOpen} onClose={() => setDlOpen(false)} />
       <GoToAyah visible={picking} s={s} a={start} onPick={(ns, na) => router.setParams({n: String(ns), a: String(na)})} onClose={() => setPicking(false)} />
     </View>
   );

@@ -4,12 +4,13 @@
  * has opened is saved as a file, so a surah read once reads again without a connection.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Directory, File, Paths} from 'expo-file-system';
+import {File, Paths} from 'expo-file-system';
 import {useEffect, useSyncExternalStore} from 'react';
 import {Platform} from 'react-native';
 import type {Ayah} from './data';
 
-export const SITE = 'https://www.connectingquran.com';
+/** The website; a development build can point at a local copy (EXPO_PUBLIC_SITE=http://<laptop>:3000) to try new API routes. */
+export const SITE = process.env.EXPO_PUBLIC_SITE || 'https://www.connectingquran.com';
 
 export type TransMeta = {id: string; name: string; lang: string; dir: 'rtl' | 'ltr'; english: string};
 /** `lang`: 'urdu' | 'english' | 'arabic'. `route`: 'qoh' works are read from QuranoHadith's page for the ayah. */
@@ -87,26 +88,39 @@ export const metaNow = () => meta;
 export const reciterOf = (id: string) => meta.reciters.find(r => r.id === id) ?? meta.reciters[0];
 
 // ---- translations -----------------------------------------------------------------------------------------------------
-const transFile = (id: string, s: number) => new File(Paths.document, 'trans', id, `${s}.json`);
+// ---- files kept on the phone ------------------------------------------------------------------------------------------
+/** Everything saved lives under the app's documents folder: trans/<id>/<s>.json, tafsir/<slug>/<s>.json, audio/… */
+const WEB = Platform.OS === 'web';
+export const saved = (...parts: string[]) => WEB ? null : new File(Paths.document, ...parts);
+/** Writes a saved JSON file, making its folder first. */
+export async function save(f: File | null, data: unknown){
+  if (!f) return;
+  f.parentDirectory.create({intermediates: true, idempotent: true});
+  await f.write(JSON.stringify(data));
+}
+export const readSaved = async <T>(f: File | null): Promise<T | undefined> => {
+  if (!f?.exists) return undefined;
+  try{ return JSON.parse(await f.text()) as T; }catch{ return undefined; }
+};
+const transFile = (id: string, s: number) => saved('trans', id, `${s}.json`);
 
-async function fetchTrans(id: string, s: number){
+/** Loads translation `id` for surah `s` (from the phone, else the site, then saved); true once it is in memory. */
+export async function fetchTrans(id: string, s: number): Promise<boolean> {
   const key = `${id}/${s}`;
-  if (trans.has(key) || loading.has(key)) return;
+  if (trans.has(key)) return true;
+  if (loading.has(key)) return false;
   loading.add(key); failed.delete(key); bump();
   try{
-    let ayahs: string[] | undefined;
-    const web = Platform.OS === 'web', f = web ? null : transFile(id, s);
-    if (f?.exists) try{ ayahs = JSON.parse(await f.text()); }catch{}
+    const f = transFile(id, s);
+    let ayahs = await readSaved<string[]>(f);
     if (!ayahs){
       ayahs = (await getJSON<{ayahs: string[]}>(`/api/v1/translation/${id}/${s}`)).ayahs;
-      if (f){
-        new Directory(Paths.document, 'trans', id).create({intermediates: true, idempotent: true});
-        f.write(JSON.stringify(ayahs)).catch(() => {});
-      }
+      await save(f, ayahs).catch(() => {});
     }
     trans.set(key, ayahs);
   }catch{ failed.add(key); }
   loading.delete(key); bump();
+  return trans.has(key);
 }
 
 /** One line of translation under an ayah; `text` undefined while it loads or when it couldn't (`failed`). */
@@ -140,16 +154,45 @@ export const wordAudio = (s: number, a: number, w: number) =>
 /** A surah-file reciter: `u[s-1]` is surah s's file, `t[s-1][a-1]` the ms where ayah a starts in it. */
 export type Timings = {u: string[]; t: number[][]};
 const timings = new Map<string, Promise<Timings>>();
+/** A surah-file reciter's timings: kept on the phone after the first load, so downloaded surahs play offline. */
 export function loadTimings(path: string){
-  if (!timings.has(path)) timings.set(path, getJSON<Timings>(path).catch(e => { timings.delete(path); throw e; }));
+  const f = saved('audio', 'timings', path.split('/').pop() ?? 'timings.json');
+  if (!timings.has(path)) timings.set(path, readSaved<Timings>(f).then(async d => {
+    if (d) return d;
+    const got = await getJSON<Timings>(path);
+    await save(f, got).catch(() => {});
+    return got;
+  }).catch(e => { timings.delete(path); throw e; }));
   return timings.get(path)!;
 }
+/** Where a downloaded recitation is kept: one file per ayah, or (surah-file reciters) one per surah. */
+export const audioFile = (reciter: string, s: number, a?: number) => saved('audio', reciter, a ? `${s}-${a}.mp3` : `${s}.mp3`);
 
 // ---- tafseer ----------------------------------------------------------------------------------------------------------
 export type QohItem = {name: string; author: string; text: string};
-/** One work's note for s:a ('' when it has none), or QuranoHadith's works for it. */
-export const getTafsir = (slug: string, s: number, a: number): Promise<{text?: string; error?: string}> =>
-  fetch(`${SITE}/api/tafsir/${slug}/${s}/${a}`).then(r => r.json());
+/** A downloaded tafseer: one note per ayah of the surah. */
+export const tafsirFile = (slug: string, s: number) => saved('tafsir', slug, `${s}.json`);
+const tafsirMem = new Map<string, string[]>();
+/** One work's note for s:a ('' when it has none): from a download when there is one, else from the site. */
+export async function getTafsir(slug: string, s: number, a: number): Promise<{text?: string; error?: string}> {
+  const key = `${slug}/${s}`;
+  if (!tafsirMem.has(key)){ const d = await readSaved<string[]>(tafsirFile(slug, s)); if (d) tafsirMem.set(key, d); }
+  const local = tafsirMem.get(key);
+  if (local) return {text: local[a - 1] ?? ''};
+  return fetch(`${SITE}/api/tafsir/${slug}/${s}/${a}`).then(r => r.json());
+}
+/** Downloads one work for a whole surah (not eQuranLibrary / QuranoHadith works, see /api/v1/tafsir). */
+export async function downloadTafsir(slug: string, s: number){
+  const d = await getJSON<{ayahs: string[]}>(`/api/v1/tafsir/${slug}/${s}`);
+  await save(tafsirFile(slug, s), d.ayahs);
+  tafsirMem.set(`${slug}/${s}`, d.ayahs);
+}
+export const forgetTafsir = (slug: string, s: number) => tafsirMem.delete(`${slug}/${s}`);
+/** Works that can be downloaded: the ones the site serves a whole surah at a time. */
+export const downloadable = (t: TafsirMeta) => t.route === 'tafsir' && !t.slug.startsWith('eql-');
+/** Forget a translation held in memory (its download was removed). */
+export const forgetTrans = (id: string, s: number) => { trans.delete(`${id}/${s}`); bump(); };
+export {transFile};
 export const getQoh = (s: number, a: number) => getJSON<{items: QohItem[]}>(`/api/qoh/${s}/${a}`).then(d => d.items);
 /** The chosen reciter, for screens (re-renders when the site's list arrives). */
 export const useReciter = (id: string) => { const m = useMeta(); return m.reciters.find(r => r.id === id) ?? m.reciters[0]; };

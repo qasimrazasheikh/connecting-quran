@@ -20,6 +20,7 @@ const P = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1', share: 'M12 3v12M7 8l5-5 5 5M5 14v6h14v-6',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   lines: 'M4 7h16M4 12h10M4 17h7', speaker: 'M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   arrow: 'M5 12h14M13 6l6 6-6 6', check: 'm5 12 5 5 9-10', compare: 'M4 5h7v14H4zM13 5h7v14h-7z', phone: 'M7 2h10v20H7zM11 18h2',
 };
 const FILLED = {

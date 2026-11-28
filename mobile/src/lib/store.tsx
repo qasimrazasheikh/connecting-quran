@@ -1,7 +1,8 @@
 /** Reader settings, bookmarks and reading place, kept on the phone (AsyncStorage), like the site's `noor.*` keys. */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode} from 'react';
+import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {useColorScheme} from 'react-native';
+import {linkSettings} from './downloads';
 import {theme, type Palette, type Theme} from './theme';
 
 export type Settings = {
@@ -12,10 +13,12 @@ export type Settings = {
   tafsir: string; tafsirs: string[];
   /** Tafseer text size (Urdu and Arabic draw a little larger). */
   tafSize: number;
+  /** Daily ayah reminder: on/off, and its time in minutes after midnight. */
+  reminder: boolean; remindAt: number;
 };
 export const DEFAULTS: Settings = {
   script: 'indopak', arSize: 28, trSize: 16, palette: 'midnight', mode: 'auto', trans: ['ur.jalandhry', 'en.sahih'], wbw: false, wbwLang: 'ur',
-  reciter: 'ar.alafasy', autoPlay: true, follow: true, speed: 1, tafsir: 'ur-tafseer-ibn-e-kaseer', tafsirs: [], tafSize: 16,
+  reciter: 'ar.alafasy', autoPlay: true, follow: true, speed: 1, tafsir: 'ur-tafseer-ibn-e-kaseer', tafsirs: [], tafSize: 16, reminder: false, remindAt: 8 * 60,
 };
 /** Settings saved by an older build: the two translation switches became the `trans` list. */
 function upgrade(s: Record<string, unknown> = {}): Settings {
@@ -58,6 +61,10 @@ export function AppProvider({children}: {children: ReactNode}){
     }).finally(() => setReady(true));
   }, []);
   useEffect(() => { if (ready) AsyncStorage.setItem(KEY, JSON.stringify(st)).catch(() => {}); }, [st, ready]);
+  // Downloads read the translations, tafseer and reciter chosen at the time
+  const now = useRef(st.settings);
+  useEffect(() => { now.current = st.settings; }, [st.settings]);
+  useEffect(() => linkSettings(() => now.current), []);
 
   const set = useCallback((p: Partial<Settings>) => setSt(o => ({...o, settings: {...o.settings, ...p}})), []);
   const toggleMark = useCallback((s: number, a: number) => setSt(o => ({

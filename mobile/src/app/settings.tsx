@@ -1,17 +1,30 @@
 /** Settings with a live preview: script, sizes, translations, word by word, reciter, colours, theme. */
-import {Pressable, ScrollView, Switch, Text, View} from 'react-native';
+import {router} from 'expo-router';
+import {Alert, Pressable, ScrollView, Switch, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {arFont, arText, TransText} from '@/components/AyahCard';
 import {Icon, Segmented, T, TopBar} from '@/components/ui';
 import {useMeta} from '@/lib/api';
 import {endMark, FATIHAH} from '@/lib/data';
+import {mb, useDownloads} from '@/lib/downloads';
+import {allowReminders} from '@/lib/reminder';
 import {DEFAULTS, useApp, type Settings} from '@/lib/store';
 import {F, PALETTES, theme} from '@/lib/theme';
 
 export default function SettingsScreen(){
   const {t, settings: st, set} = useApp();
   const insets = useSafeAreaInsets();
-  const meta = useMeta();
+  const meta = useMeta(), dl = useDownloads(), dlCount = Object.keys(dl.list).length;
+  const dlBytes = Object.values(dl.list).reduce((n, d) => n + d.bytes, 0);
+  // Turning the reminder on asks for permission to notify first
+  const setReminder = async (on: boolean) => {
+    if (on && !(await allowReminders().catch(() => false))){
+      Alert.alert('Notifications are off', "Allow notifications for Connecting Quran in your phone's settings to get the daily ayah.");
+      return;
+    }
+    set({reminder: on});
+  };
+  const clock = (m: number) => `${(Math.floor(m / 60) + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'am' : 'pm'}`;
   const flipTr = (id: string) => set({trans: st.trans.includes(id) ? st.trans.filter(x => x !== id) : [...st.trans, id]});
   const sample = FATIHAH[1];
   const card = {padding: 14, paddingVertical: 4, borderRadius: 16, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line} as const;
@@ -105,6 +118,26 @@ export default function SettingsScreen(){
           </View>
           <Segmented value={st.mode} onChange={v => set({mode: v})} options={[{v: 'auto', label: 'Auto'}, {v: 'light', label: 'Light'}, {v: 'dark', label: 'Dark'}]} />
         </View>
+
+        <View style={card}>
+          <View style={row}>
+            <Icon name="bell" size={20} color={t.brand} />
+            <View style={{flex: 1}}><T size={15} w="m">Daily ayah</T><T size={12} c={t.muted}>A different ayah each day, with its translation</T></View>
+            <Switch value={st.reminder} onValueChange={setReminder} trackColor={{true: t.brand, false: t.line}} thumbColor="#fff" />
+          </View>
+          {st.reminder && <View style={[row, {borderBottomWidth: 0}]}>
+            <T size={15} w="m" style={{flex: 1}}>Time</T>
+            <Pressable accessibilityLabel="Earlier" onPress={() => set({remindAt: (st.remindAt + 1440 - 15) % 1440})} style={{width: 44, height: 40, borderRadius: 10, borderWidth: 1, borderColor: t.line, alignItems: 'center', justifyContent: 'center'}}><T w="b">−</T></Pressable>
+            <T size={15} w="sb" style={{width: 84, textAlign: 'center'}}>{clock(st.remindAt)}</T>
+            <Pressable accessibilityLabel="Later" onPress={() => set({remindAt: (st.remindAt + 15) % 1440})} style={{width: 44, height: 40, borderRadius: 10, borderWidth: 1, borderColor: t.line, alignItems: 'center', justifyContent: 'center'}}><T w="b">+</T></Pressable>
+          </View>}
+        </View>
+
+        <Pressable onPress={() => router.push('/downloads')} style={[card, row, {borderBottomWidth: 0, paddingVertical: 4}]}>
+          <Icon name="download" size={20} color={t.brand} />
+          <View style={{flex: 1}}><T size={15} w="m">Downloads</T><T size={12} c={t.muted}>{dlCount ? `${dlCount} surah${dlCount > 1 ? 's' : ''} · ${mb(dlBytes)}` : 'Surahs kept for offline use'}</T></View>
+          <Icon name="fwd" size={18} color={t.muted} />
+        </Pressable>
 
         <Pressable onPress={() => set(DEFAULTS)} style={{alignSelf: 'center', padding: 12}}><T size={14} w="sb" c={t.brand}>Reset to defaults</T></Pressable>
       </ScrollView>
