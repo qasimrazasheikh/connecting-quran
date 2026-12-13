@@ -7,7 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 import {router} from 'expo-router';
 import {useEffect, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
-import {tafsirFont, useChooseTafsir} from '@/app/tafsirs';
+import {LANGS, tafsirFont, useChooseTafsir, type TafsirLang} from '@/app/tafsirs';
 import {getQoh, getTafsir, SITE, useMeta, type QohItem} from '@/lib/api';
 import {endMark, stepAyah, surahInfo, useSurah} from '@/lib/data';
 import {useApp} from '@/lib/store';
@@ -15,7 +15,7 @@ import {F} from '@/lib/theme';
 import {arFont, arText, TransText} from './AyahCard';
 import GoToAyah from './GoToAyah';
 import JustifiedNastaliq from './JustifiedNastaliq';
-import {Chip, Icon, IconBtn, T, type IconName} from './ui';
+import {Chip, Icon, IconBtn, Segmented, T, type IconName} from './ui';
 
 /** The API returns plain text, sometimes with simple HTML; keep the paragraphs. */
 const plain = (h: string) => h.replace(/<br\s*\/?>|<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
@@ -33,7 +33,17 @@ export default function TafseerView({s, a, onGo, top}: {s: number; a: number; on
   const [picking, setPicking] = useState(false);
   const [copied, setCopied] = useState('');
   const cur = meta.tafsirs.find(x => x.slug === st.tafsir) ?? meta.tafsirs[0];
-  const quick = [cur.slug, ...st.tafsirs].filter((x, i, l) => l.indexOf(x) === i).map(x => meta.tafsirs.find(m => m.slug === x)).filter(x => !!x);
+  // Urdu / English / Arabic: the open work's language. Each language shows its recent works as chips, and switching to
+  // it reopens the last one read there (or its first work)
+  const lang = (LANGS.some(l => l[0] === cur.lang) ? cur.lang : 'urdu') as TafsirLang;
+  const quick = [cur.slug, ...st.tafsirs].filter((x, i, l) => l.indexOf(x) === i).map(x => meta.tafsirs.find(m => m.slug === x))
+    .filter((x): x is NonNullable<typeof x> => !!x && x.lang === lang).slice(0, 5);
+  const inLang = (l: TafsirLang) => meta.tafsirs.filter(x => x.lang === l);
+  const switchLang = (l: TafsirLang) => {
+    if (l === lang) return;
+    const last = st.tafsirs.find(x => meta.tafsirs.find(m => m.slug === x)?.lang === l) ?? inLang(l)[0]?.slug;
+    if (last) choose(last);
+  };
   const [res, setRes] = useState<{key: string; text?: string; items?: QohItem[]; error?: string}>({key: ''});
   const key = `${cur.slug}/${s}/${a}`;
   const ayah = useSurah(s)?.[a - 1], total = surahInfo(s).ayahs;
@@ -107,9 +117,10 @@ export default function TafseerView({s, a, onGo, top}: {s: number; a: number; on
             <T c={t.muted} style={{textAlign: 'center'}}>Video lectures come in version 1.1. On the website they are already in the Study panel.</T>
           </View>
         ) : <>
+          <Segmented value={lang} onChange={switchLang} options={LANGS.filter(([l]) => inLang(l).length).map(([v, label]) => ({v, label}))} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap: 8, alignItems: 'center'}}>
             {quick.map(x => <Chip key={x.slug} label={x.name} font={x.lang === 'english' ? undefined : tafsirFont(x.lang)} on={x.slug === cur.slug} onPress={() => choose(x.slug)} />)}
-            <Chip label={`All tafseers (${meta.tafsirs.length}) ›`} onPress={() => router.push('/tafsirs')} />
+            <Chip label={`All ${LANGS.find(l => l[0] === lang)![1]} tafseers (${inLang(lang).length}) ›`} onPress={() => router.push({pathname: '/tafsirs', params: {lang}})} />
           </ScrollView>
           {cur.route === 'qoh' && res.key === key && res.items
             ? res.items.length ? res.items.map(x => (

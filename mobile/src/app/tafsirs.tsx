@@ -1,38 +1,48 @@
-/** Every tafseer the website offers, by language, with search (English names match too); choosing one goes back. */
-import {router} from 'expo-router';
+/**
+ * Every tafseer the website offers in one language (Urdu / English / Arabic switch at the top), with search (English
+ * names match too); choosing one goes back. Opened from the Tafseer screen on that screen's language.
+ */
+import {router, useLocalSearchParams} from 'expo-router';
 import {useMemo, useState} from 'react';
 import {Pressable, SectionList, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Icon, T, TopBar} from '@/components/ui';
+import {Icon, Segmented, T, TopBar} from '@/components/ui';
 import {useMeta, type TafsirMeta} from '@/lib/api';
 import {useApp} from '@/lib/store';
 import {F} from '@/lib/theme';
 
-const LANGS = [['urdu', 'Urdu'], ['english', 'English'], ['arabic', 'Arabic']] as const;
+export const LANGS = [['urdu', 'Urdu'], ['english', 'English'], ['arabic', 'Arabic']] as const;
+export type TafsirLang = (typeof LANGS)[number][0];
 /** Fonts for a work's own name: Nastaliq for Urdu, the Hafs font for Arabic. */
 export const tafsirFont = (lang: string) => lang === 'urdu' ? F.ur : lang === 'arabic' ? F.uth : F.sb;
 
-/** Choosing a work: it opens, and joins the quick chips on the Tafseer screen (the last five chosen). */
+/**
+ * Choosing a work: it opens, and moves to the front of the recent list. That list (latest first, all languages) gives
+ * each language its quick chips and the work it reopens when the reader switches back to it.
+ */
 export function useChooseTafsir(){
   const {settings: st, set} = useApp();
-  return (slug: string) => set({tafsir: slug, tafsirs: [slug, ...st.tafsirs.filter(x => x !== slug)].slice(0, 5)});
+  return (slug: string) => set({tafsir: slug, tafsirs: [slug, ...st.tafsirs.filter(x => x !== slug)].slice(0, 15)});
 }
 
 export default function Tafsirs(){
   const {t, settings: st} = useApp();
   const insets = useSafeAreaInsets();
   const meta = useMeta(), choose = useChooseTafsir();
+  const asked = useLocalSearchParams<{lang?: string}>().lang;
+  const [lang, setLang] = useState<TafsirLang>(LANGS.some(l => l[0] === asked) ? asked as TafsirLang : 'urdu');
   const [q, setQ] = useState('');
   const sections = useMemo(() => {
     const v = q.trim().toLowerCase();
     const hit = (x: TafsirMeta) => !v || `${x.name} ${x.en} ${x.author}`.toLowerCase().includes(v);
-    return LANGS.map(([lang, title]) => ({title, data: meta.tafsirs.filter(x => x.lang === lang && hit(x))})).filter(x => x.data.length);
-  }, [meta.tafsirs, q]);
+    return LANGS.filter(([l]) => l === lang).map(([l, title]) => ({title, data: meta.tafsirs.filter(x => x.lang === l && hit(x))})).filter(x => x.data.length);
+  }, [meta.tafsirs, q, lang]);
 
   return (
     <View style={{flex: 1, backgroundColor: t.bg}}>
       <TopBar title="Choose a tafseer" sub={`${meta.tafsirs.length} works`} />
-      <View style={{paddingHorizontal: 12, paddingBottom: 8}}>
+      <View style={{paddingHorizontal: 12, paddingBottom: 8, gap: 8}}>
+        <Segmented value={lang} onChange={setLang} options={LANGS.map(([v, label]) => ({v, label: `${label} (${meta.tafsirs.filter(x => x.lang === v).length})`}))} />
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingLeft: 14, paddingRight: 6, borderRadius: 14, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface}}>
           <Icon name="search" size={18} color={t.muted} />
           <TextInput value={q} onChangeText={setQ} placeholder="Name or author, in English or Urdu" placeholderTextColor={t.muted} autoCorrect={false}
@@ -43,7 +53,7 @@ export default function Tafsirs(){
       </View>
       <SectionList sections={sections} keyExtractor={x => x.slug} keyboardShouldPersistTaps="handled" stickySectionHeadersEnabled
         contentContainerStyle={{paddingHorizontal: 12, paddingBottom: insets.bottom + 90}}
-        ListEmptyComponent={<T c={t.muted} style={{textAlign: 'center', padding: 30}}>No tafseer matches “{q}”.</T>}
+        ListEmptyComponent={<T c={t.muted} style={{textAlign: 'center', padding: 30}}>{q ? `No ${lang} tafseer matches “${q}”.` : `No ${lang} tafseers.`}</T>}
         renderSectionHeader={({section}) => (
           <T size={11} w="sb" c={t.brand} style={{letterSpacing: 1, paddingTop: 12, paddingBottom: 6, backgroundColor: t.bg}}>{section.title.toUpperCase()} · {section.data.length}</T>
         )}
